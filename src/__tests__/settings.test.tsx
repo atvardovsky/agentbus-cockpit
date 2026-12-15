@@ -5,6 +5,7 @@ import { App } from '../App';
 import { ReplayDataSource } from '../data/ReplayDataSource';
 import { BUDGET_LINE, PUT_AWAY_LINE, SETTINGS_CONTROLS, SettingsPage, shortWhen } from '../components/SettingsPage';
 import { SETTINGS_TABS } from '../page';
+import { RESPONSE_DETAILS_INSTRUCTIONS } from '../data/responseDetails';
 import { LiveDataSource } from '../data/LiveDataSource';
 import { changeOf, flatPolicy, homeFilesOf, isEmpty, lines, nestPolicy, Policy, SettingsApi, SettingsInfo } from '../data/settings';
 import { click, ev, flush, jsonl, panelOpen, render, unmountAll, until } from './helpers';
@@ -846,6 +847,22 @@ describe('the Settings page', () => {
     expect(api.putInstructions).toHaveBeenCalledWith('Be kind.', instructionsEtag);
     expect(api.patchPolicy).not.toHaveBeenCalled();
     expect(state.instructions).toBe('Be kind.');
+  });
+
+  it('adds response formatting to the instructions draft and saves it with existing text', async () => {
+    const { api, etags } = fakeApi();
+    const { container } = await render(<SettingsPage api={api} onBack={() => {}} />);
+    await flush();
+    const etag = etags.instructions();
+    await pick(container, '[data-part="context"]');
+    await click(button(container, 'Add response formatting instructions'));
+    const expected = 'Be brief.\n\n' + RESPONSE_DETAILS_INSTRUCTIONS;
+    expect((container.querySelector('textarea[name="instructions"]') as HTMLTextAreaElement).value).toBe(expected);
+    expect(api.putInstructions).not.toHaveBeenCalled();
+    await click(button(container, 'Save'));
+    await flush();
+    expect(api.putInstructions).toHaveBeenCalledWith(expected, etag);
+    expect(api.patchPolicy).not.toHaveBeenCalled();
   });
 
   it('Agents may apply saves only its key', async () => {

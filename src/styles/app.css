@@ -1111,6 +1111,7 @@ input.invalid, textarea.invalid { border-color: var(--bad); }
 .term.raw-prompt { max-height: 18.75rem; overflow-y: auto; }
 /* The Result tab: the reply formatted, as the chat shows it. */
 .result-md { font-size: 0.9375rem; line-height: 1.5; }
+.response-details pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 /* The first screen while the cockpit reads its data. */
 #app.app-loading { align-items: center; justify-content: center; }
 #app.app-loading .loading { margin: 0; font-size: var(--fs-m); }

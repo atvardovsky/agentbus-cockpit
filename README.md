@@ -85,6 +85,9 @@ button for it, so people using the cockpit never land there.
 - **Other agents answer in the conversation.** Ask in the chat, for example "ask codex to add a
   test". The answer comes back as the next turn.
 - **Click a turn** to see its result, prompt, events, every model call with its cost, and its tools.
+- **Supporting information** can go in the turn’s Result. Under Settings → Context → Instructions,
+  use **Add response formatting instructions** and save. Agents can then put supporting detail in
+  a final `agentbus-details` code block, while keeping the main answer in the conversation.
 
 ## Runners and Settings
 

@@ -18,6 +18,7 @@ import { SubscriptionList } from "../types";
 import { ConfirmDialog } from "./Dialog";
 import { Loading, Notice } from "./Notice";
 import { KEPT, PRODUCT } from "../words";
+import { RESPONSE_DETAILS_INSTRUCTIONS } from "../data/responseDetails";
 
 // The Settings page (/settings): what a person sets, and only that. Nothing
 // live and nothing read-only: the machines and the queue are the Machines
@@ -925,6 +926,16 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ api, onBack, onApps,
                       onChange={(e) => setIns(e.target.value)}
                       disabled={!!saving.context}
                     />
+                    {!instructions.includes(RESPONSE_DETAILS_INSTRUCTIONS) && (
+                      <div>
+                        <Button kind="secondary" small disabled={!!saving.context} onClick={() => {
+                          const existing = instructions.trimEnd();
+                          setIns(existing ? existing + "\n\n" + RESPONSE_DETAILS_INSTRUCTIONS : RESPONSE_DETAILS_INSTRUCTIONS);
+                        }}>
+                          Add response formatting instructions
+                        </Button>
+                      </div>
+                    )}
                   </div>
                 </div>
               )}

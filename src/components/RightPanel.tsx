@@ -14,7 +14,8 @@ import {
   turnStateClass,
   toolInputSummary,
 } from '../utils/format';
-import { Markdown } from './Markdown';
+import { ResultReply } from './ResultReply';
+import { deliveredResult } from '../data/replies';
 import { Loading } from './Notice';
 import { Session, STATE } from '../words';
 import { Cost } from './Cost';
@@ -605,6 +606,9 @@ const TurnPanel: React.FC<TurnPanelProps> = ({
 
         {tab === 'result' && (
           <div>
+            {turn.origin?.kind === 'result' && !turn.promptTruncated && (
+              <ResultReply text={deliveredResult(turn.prompt).reply ?? ''} detailsOnly />
+            )}
             {/* turn.reply is the one source of the turn's text: App fills it
                 from the single turn (its whole reply) first, then the events.
                 Prefer it so a turn's whole reply is not replaced by the events'
@@ -613,7 +617,7 @@ const TurnPanel: React.FC<TurnPanelProps> = ({
             {(turn.answers ?? detail.answers ?? []).slice(0, -1).map((a, i) => (
               <React.Fragment key={i}>
                 <div className="m-agent md-reply result-md earlier">
-                  <Markdown text={a.text} files={{ session: turn.sessionId, folder: turn.folder }} />
+                  <ResultReply text={a.text} files={{ session: turn.sessionId, folder: turn.folder }} />
                 </div>
                 <div className="tb-foot">
                   <span className="tb-stat">
@@ -625,9 +629,8 @@ const TurnPanel: React.FC<TurnPanelProps> = ({
               </React.Fragment>
             ))}
             {(turn.reply ?? detail.agentResponse) ? (
-              // Formatted as the chat shows it.
               <div className="m-agent md-reply result-md">
-                <Markdown text={turn.reply ?? detail.agentResponse ?? ''} files={{ session: turn.sessionId, folder: turn.folder }} />
+                <ResultReply text={turn.reply ?? detail.agentResponse ?? ''} files={{ session: turn.sessionId, folder: turn.folder }} />
               </div>
             ) : (
               <p className="dim">No reply yet.</p>

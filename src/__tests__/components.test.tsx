@@ -136,6 +136,38 @@ describe('Changes tab', () => {
 });
 
 describe('ConvoColumn', () => {
+  it('shows reply details in the selected turn result', async () => {
+    const reply = [
+      'The fix is ready.', '', '```agentbus-details',
+      '[{"kind":"validation","title":"Checks","content":"Focused tests passed."}]', '```',
+    ].join('\n');
+    const session = await sessionFrom([
+      ev({ kind: 'turn.started', session: 'details', turn: 't1', exchange: 'x1', text: 'fix it' }),
+      ev({ kind: 'model.requested', session: 'details', turn: 't1', exchange: 'x1' }),
+      ev({ kind: 'model.responded', session: 'details', turn: 't1', exchange: 'x1', text: reply }),
+      ev({ kind: 'turn.completed', session: 'details', turn: 't1', exchange: 'x1' }),
+    ], 'details');
+    const Harness = () => {
+      const [turn, setTurn] = useState<Turn | null>(null);
+      return (
+        <>
+          <ConvoColumn session={session} selectedTurn={turn} onSelectTurn={setTurn} />
+          {turn && <RightPanel turn={turn} totalTurns={1} />}
+        </>
+      );
+    };
+    const r = await render(<Harness />);
+    const answer = r.container.querySelector('.tb .m-agent');
+    expect(answer?.textContent).toBe('The fix is ready.');
+    expect(r.container.textContent).not.toContain('Focused tests passed.');
+    await click(r.container.querySelector('.tb'));
+    const details = r.container.querySelector('#d-body [aria-label="Additional information"]');
+    expect(details?.textContent).toContain('Checks');
+    expect(details?.textContent).toContain('Focused tests passed.');
+    expect(session.turnsList[0].reply).toBe(reply);
+    r.unmount();
+  });
+
   it('#2 matches tool results by tool_id and shows failed, ok or no result in the Tools tab', async () => {
     const session = await sessionFrom(toolSession(), 'c1');
     const r = await render(<RightPanel turn={session.turnsList[0]} totalTurns={1} />);

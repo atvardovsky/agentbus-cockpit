@@ -20,6 +20,7 @@ import { ShellEntry } from './ShellEntry';
 import { Button, KindPill } from './Controls';
 import { stateTone, stateWord, turnAtWork, turnState, TurnState } from '../data/turnState';
 import { deliveredResult, isReplyCard } from '../data/replies';
+import { responseParts } from '../data/responseDetails';
 import { Notice } from './Notice';
 import { PRODUCT, SESSION, STATE } from '../words';
 import { formatDuration, formatWhen } from '../utils/format';
@@ -322,7 +323,7 @@ const ReplyCard: React.FC<{
           m-agent, and the delivered result is the turn's message. */}
       {r.reply && (
         <div className="reply-body md-reply">
-          <Markdown text={r.reply} files={files} />
+          <Markdown text={turn.promptTruncated ? r.reply : responseParts(r.reply).answer} files={files} />
         </div>
       )}
       {/* Only a preview of the result is loaded yet: say so, as a cut
@@ -692,7 +693,7 @@ const TurnBlock = React.memo(function TurnBlock({
         {earlierAnswers.map((a, i) => (
           <React.Fragment key={i}>
             <div className="m-agent md-reply earlier">
-              <Markdown text={a.text} files={files} />
+              <Markdown text={responseParts(a.text).answer} files={files} />
             </div>
             <div className="tb-foot">
               <span className="tb-stat">
@@ -721,8 +722,8 @@ const TurnBlock = React.memo(function TurnBlock({
 
         {answer && !showLive && (
           <div className={`m-agent md-reply${detail ? '' : ' preview'}`}>
-            {/* The agent's reply is markdown, shown formatted. The turn panel keeps it raw. */}
-            <Markdown text={answer} cut={answerCut} files={files} />
+            {/* Supporting information is visible in the selected turn's Result. */}
+            <Markdown text={answerCut ? answer : responseParts(answer).answer} cut={answerCut} files={files} />
           </div>
         )}
 
