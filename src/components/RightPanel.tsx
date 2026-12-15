@@ -69,6 +69,7 @@ interface RightPanelProps {
   // Given when the source keeps each turn's diff: the Changes tab reads it.
   loadDiff?: (sessionId: string, turnId: string) => Promise<TurnDiff>;
   loadChanges?: (sessionId: string, turnId: string, before?: number) => Promise<TurnChangesPage>;
+  loadArtifact?: (session: string, turn: string, path: string, signal: AbortSignal) => Promise<Blob>;
   // Given when the source serves the context view: the Context tab reads a
   // turn's context size and parts, and the session's growth.
   loadTurnContext?: (sessionId: string, turnId: string) => Promise<TurnContext>;
@@ -192,6 +193,7 @@ const TurnPanel: React.FC<TurnPanelProps> = ({
   live,
   loadDiff,
   loadChanges,
+  loadArtifact,
   loadTurnContext,
   loadSessionContext,
   loadContext,
@@ -599,6 +601,7 @@ const TurnPanel: React.FC<TurnPanelProps> = ({
             rev={rev}
             loadDiff={() => loadDiff(turn.sessionId, turn.id)}
             loadChanges={loadChanges ? (before?: number) => loadChanges(turn.sessionId, turn.id, before) : undefined}
+            loadArtifact={loadArtifact ? (path, signal) => loadArtifact(turn.sessionId, turn.id, path, signal) : undefined}
             tooBig={tooBig}
           />
         )}

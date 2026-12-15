@@ -4,6 +4,7 @@ import { ApplyPreview, ApplyState, DiscardState, TurnChangesPage, TurnDiff, Turn
 import { PanelHead } from './PanelHead';
 import { Button, Select } from './Controls';
 import { Loading, Notice } from './Notice';
+import { ArtifactPreview, ArtifactLoader, artifactType } from './ArtifactPreview';
 import { harnessName, SESSION } from '../words';
 
 // A file as a turn's diff or the apply preview lists it. The preview counts
@@ -46,7 +47,8 @@ export function turnTooBig(truncated: boolean | undefined, sessionTooBig?: boole
 // One changed file: its path, kind and line counts, and its diff, which
 // scrolls sideways in its own box. A file the person changed since is
 // marked: an apply would refuse it.
-export const FileChange: React.FC<{ file: ChangedFile; open: boolean; conflict?: string }> = ({ file: f, open, conflict }) => {
+export const FileChange: React.FC<{ file: ChangedFile; open: boolean; conflict?: string; loadArtifact?: ArtifactLoader }> =
+({ file: f, open, conflict, loadArtifact }) => {
   const lines = f.diff ? f.diff.replace(/\n$/, '').split('\n') : [];
   const kinds = lineKinds(lines);
   const added = f.added ?? kinds.filter((k) => k === 'add').length;
@@ -67,6 +69,9 @@ export const FileChange: React.FC<{ file: ChangedFile; open: boolean; conflict?:
           </span>
         )}
       </summary>
+      {loadArtifact && f.change !== 'deleted' && artifactType(f.path) && (
+        <ArtifactPreview path={f.path} load={loadArtifact} />
+      )}
       {f.diff ? (
         <pre className="ch-diff">
           <span className="ch-lines">
@@ -99,10 +104,11 @@ const FileList: React.FC<{
   truncated?: boolean;
   diffsCut?: boolean;
   conflicts?: Map<string, string>;
+  loadArtifact?: ArtifactLoader;
   // The workspace's folder names, when it has several: the files are listed
   // under each.
   folders?: string[];
-}> = ({ files, truncated, diffsCut, conflicts, folders }) => (
+}> = ({ files, truncated, diffsCut, conflicts, folders, loadArtifact }) => (
   <div className="ch-files">
     {groupByFolder(files, folders).map((g) => (
       <React.Fragment key={g.name}>
@@ -112,7 +118,7 @@ const FileList: React.FC<{
           </div>
         )}
         {g.files.map((f) => (
-          <FileChange key={f.path} file={f} open={files.length <= FOLD_OVER} conflict={conflicts?.get(f.path)} />
+          <FileChange key={f.path} file={f} open={files.length <= FOLD_OVER} conflict={conflicts?.get(f.path)} loadArtifact={loadArtifact} />
         ))}
       </React.Fragment>
     ))}
@@ -175,8 +181,9 @@ export const TurnChangesTab: React.FC<{
   rev?: number;
   loadDiff: () => Promise<TurnDiff>;
   loadChanges?: (before?: number) => Promise<TurnChangesPage>;
+  loadArtifact?: ArtifactLoader;
   tooBig?: boolean;
-}> = ({ turnId, rev, loadDiff, loadChanges, tooBig }) => {
+}> = ({ turnId, rev, loadDiff, loadChanges, loadArtifact, tooBig }) => {
   const [diff, setDiff] = useState<{ turn: string; d: TurnDiff } | null>(null);
   const [changes, setChanges] = useState<loaded | null>(null);
   const [error, setError] = useState<{ turn: string; msg: string } | null>(null);
@@ -270,7 +277,9 @@ export const TurnChangesTab: React.FC<{
         <span className="sep"> · </span>
         {f && f.count > 0 ? 'changed by this turn' : 'this turn changed no files'}
       </div>
-      {f && f.count > 0 && ch && <FileList files={shown} truncated={ch.truncated} diffsCut={ch.diffsCut} />}
+      {f && f.count > 0 && ch && (
+        <FileList key={turnId} files={shown} truncated={ch.truncated} diffsCut={ch.diffsCut} loadArtifact={loadArtifact} />
+      )}
       {moreError && <Notice kind="error">{moreError}</Notice>}
       {ch && ch.nextBefore != null && (
         <Button kind="quiet" small onClick={loadMore} disabled={loadingMore || reading}>

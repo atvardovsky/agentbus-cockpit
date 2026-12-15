@@ -1093,6 +1093,7 @@ export interface DataSource {
   // failure rejects with the API's words.
   getTurnDiff?(sessionId: string, turnId: string): Promise<TurnDiff>;
   getTurnChanges?(sessionId: string, turnId: string, before?: number): Promise<TurnChangesPage>;
+  getTurnArtifact?(sessionId: string, turnId: string, path: string, signal: AbortSignal): Promise<Blob>;
   // A source that keeps sandbox workspaces has these, each on the workspace the
   // session's turns run in (its `workspace` field). applyWorkspace writes the
   // workspace's unapplied changes to the person's folder, up to `turn` when

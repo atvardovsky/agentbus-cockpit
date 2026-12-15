@@ -1065,6 +1065,11 @@ export const App: React.FC<AppProps> = ({ dataSource: propDataSource, sourceLabe
     (sessionId: string, turnId: string, before?: number) => dataSource.getTurnChanges!(sessionId, turnId, before),
     [dataSource]
   );
+  const loadTurnArtifact = useCallback(
+    (session: string, turn: string, path: string, signal: AbortSignal) =>
+      dataSource.getTurnArtifact!(session, turn, path, signal),
+    [dataSource],
+  );
   // The turn panel's Context tab: a turn's context size and parts, and the
   // session's growth.
   const loadTurnContext = useCallback((sessionId: string, turnId: string) => dataSource.getTurnContext!(sessionId, turnId), [dataSource]);
@@ -2216,6 +2221,7 @@ export const App: React.FC<AppProps> = ({ dataSource: propDataSource, sourceLabe
         escRef={panelEscRef}
         loadDiff={dataSource.getTurnDiff ? loadTurnDiff : undefined}
         loadChanges={dataSource.getTurnChanges ? loadTurnChanges : undefined}
+        loadArtifact={dataSource.getTurnArtifact ? loadTurnArtifact : undefined}
         loadTurnContext={dataSource.getTurnContext ? loadTurnContext : undefined}
         loadSessionContext={dataSource.getSessionContext ? loadSessionContext : undefined}
         panelOpen={panelOpen}

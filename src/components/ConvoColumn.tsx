@@ -626,6 +626,9 @@ const TurnBlock = React.memo(function TurnBlock({
           ref={(el) => register(turn.id, el)}
         >
           <CommandLine c={turnCommand(turn)} onStop={onStopAsked} />
+          {turn.state === 'completed' && (
+            <Button kind="quiet" small onClick={() => onSelect(turn)}>Turn details</Button>
+          )}
         </div>
       </>
     );

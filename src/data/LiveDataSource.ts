@@ -949,6 +949,16 @@ export class LiveDataSource implements DataSource {
     return res.json();
   }
 
+  async getTurnArtifact(sessionId: string, turnId: string, path: string, signal: AbortSignal): Promise<Blob> {
+    const query = new URLSearchParams({ session: sessionId, path });
+    const res = await fetch(
+      `${this.baseUrl}/api/v0/turns/${encodeURIComponent(turnId)}/artifact?${query}`,
+      { headers: this.headers(), signal },
+    );
+    if (!res.ok) throw new Error(await apiError(res));
+    return res.blob();
+  }
+
   // GET /api/v0/turns/<id>/context: the turn's context size, cache split and
   // what its largest prompt was made of. Read from the record, nothing stored.
   async getTurnContext(sessionId: string, turnId: string): Promise<TurnContext> {
