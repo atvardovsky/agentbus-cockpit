@@ -87,6 +87,8 @@ button for it, so people using the cockpit never land there.
 - **Click a turn** to see its result, prompt, events, every model call with its cost, and its tools.
 - **Media previews** are under a turn's **Changes**. Open an image, audio, or video file kept
   from that turn's recorded copy.
+- **Draw.io previews** are under a turn's **Changes**. Open a retained `.drawio` file to view
+  common shapes and connectors. The viewer supports compressed and uncompressed pages and zoom.
 
 ## Runners and Settings
 

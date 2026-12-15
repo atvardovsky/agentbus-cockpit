@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { Button } from './Controls';
+import { DrawioPreview } from './DrawioPreview';
 import { Loading, Notice } from './Notice';
 
 export type ArtifactLoader = (path: string, signal: AbortSignal) => Promise<Blob>;
 
 const types = new Map([
+  ['.drawio', 'application/xml'],
   ['.png', 'image/png'], ['.jpg', 'image/jpeg'], ['.jpeg', 'image/jpeg'],
   ['.gif', 'image/gif'], ['.webp', 'image/webp'], ['.avif', 'image/avif'],
   ['.wav', 'audio/wav'], ['.mp3', 'audio/mpeg'], ['.m4a', 'audio/mp4'],
@@ -23,7 +25,7 @@ export function ArtifactPreview({ path, load }: { path: string; load: ArtifactLo
   return (
     <div className="artifact-preview">
       <Button kind="quiet" small onClick={() => setShown(!shown)} aria-expanded={shown}>
-        {shown ? 'Hide preview' : 'Preview media'}
+        {shown ? 'Hide preview' : mime === 'application/xml' ? 'View diagram' : 'Preview media'}
       </Button>
       {shown && <ArtifactContent path={path} mime={mime} load={load} />}
     </div>
@@ -39,7 +41,7 @@ function ArtifactContent({ path, mime, load }: { path: string; mime: string; loa
     let url: string | undefined;
     loader.current(path, request.signal).then((file) => {
       if (request.signal.aborted) return;
-      url = URL.createObjectURL(file.slice(0, file.size, mime));
+      if (mime !== 'application/xml') url = URL.createObjectURL(file.slice(0, file.size, mime));
       setResult({ file, url });
     }).catch((error: unknown) => {
       if (!request.signal.aborted) setResult({ error: error instanceof Error ? error.message : 'The preview could not be loaded.' });
@@ -52,6 +54,7 @@ function ArtifactContent({ path, mime, load }: { path: string; mime: string; loa
 
   if (!result) return <Loading />;
   if ('error' in result) return <Notice kind="error">{result.error}</Notice>;
+  if (mime === 'application/xml') return <DrawioPreview file={result.file} />;
   if (mime.startsWith('image/')) return <img src={result.url} alt={path} />;
   if (mime.startsWith('audio/')) return <audio controls src={result.url} aria-label={path} />;
   return <video controls playsInline src={result.url} aria-label={path} />;
