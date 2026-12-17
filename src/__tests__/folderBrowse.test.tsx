@@ -331,6 +331,30 @@ describe('Choose a folder', () => {
     expect(make).not.toHaveBeenCalled();
   });
 
+  it.each([
+    { isComposing: true, keyCode: 0 },
+    { isComposing: false, keyCode: 229 },
+  ])('Enter confirming an IME candidate makes no folder (isComposing=$isComposing, keyCode=$keyCode)', async ({ isComposing, keyCode }) => {
+    const { make } = await open();
+    await browse();
+    await click(picker()!.querySelector('.fd-new'));
+    const box = picker()!.querySelector<HTMLInputElement>('input[name="new-folder"]')!;
+    await type(box, '日本語');
+    const confirm = new KeyboardEvent('keydown', { key: 'Enter', isComposing, keyCode, bubbles: true, cancelable: true });
+    await act(async () => {
+      box.dispatchEvent(confirm);
+    });
+    await flush();
+    expect(make).not.toHaveBeenCalled();
+    expect(confirm.defaultPrevented).toBe(false);
+    // A separate, ordinary Enter makes the folder.
+    await act(async () => {
+      box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', keyCode: 13, bubbles: true, cancelable: true }));
+    });
+    await flush();
+    expect(make).toHaveBeenCalledWith(undefined, HOME, '日本語');
+  });
+
   it('makes nothing while a listing loads: Make and Enter do nothing, and the box and button are greyed out', async () => {
     // The real data module behind the dialog: the listing of home by its
     // path (a path part's click) never answers, so it stays loading.

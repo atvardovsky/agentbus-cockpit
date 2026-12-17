@@ -8,11 +8,12 @@ import { act } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../App';
 import { ConvoColumn } from '../components/ConvoColumn';
+import { RightPanel } from '../components/RightPanel';
 import { SessionsColumn } from '../components/SessionsColumn';
 import { deliveredResult } from '../data/replies';
-import { createEmptyUsage, turnOrigin } from '../data/turns';
+import { createEmptyUsage, turnDetail, turnOrigin } from '../data/turns';
 import { SavedAgent, SessionDetail, Turn } from '../types';
-import { choose, ev, liveReplay, render, rowSession, unmountAll, until } from './helpers';
+import { choose, click, ev, liveReplay, render, rowSession, unmountAll, until } from './helpers';
 
 const AGENTS: SavedAgent[] = [
   { id: 'ag_builder', name: 'Builder', harness: 'claude', access: 'subscription' },
@@ -159,6 +160,75 @@ describe('3. a delivered answer is a reply card', () => {
     // The scroll target is the agent's own reply to the delivered result.
     const replies = block.querySelectorAll('.m-agent');
     expect(replies[replies.length - 1].textContent).toBe('Thanks, applying.');
+  });
+
+  it('moves metadata from a forwarded worker reply into Result', async () => {
+    const workerResult = [
+      'Its final reply:', '', '````', 'No findings.', '',
+      '```agentbus-details',
+      '[{"kind":"validation","title":"Worker checks","content":"Verified the worker result."}]',
+      '```', '````',
+    ].join('\n');
+    const t = turn({
+      id: 'T2', turnNumber: 2, reply: 'Thanks.', detail: turnDetail([]),
+      prompt: prompt.slice(0, prompt.indexOf('Its final reply:')) + workerResult,
+      origin: { kind: 'result', session: 'c', turn: 't_c1', agent: 'ag_reviewer', replyTo: 'm_0123456789abcdef' },
+    });
+    const select = vi.fn();
+    const r = await render(
+      <>
+        <ConvoColumn session={session([turn(), t])} selectedTurn={t} onSelectTurn={select} agents={AGENTS} />
+        <RightPanel turn={t} totalTurns={2} />
+      </>,
+    );
+    expect(r.container.querySelector('.reply-card .reply-body')?.textContent).toBe('No findings.');
+    expect(r.container.querySelector('#convo')?.textContent).not.toContain('Verified the worker result.');
+    const details = r.container.querySelector('#d-body [aria-label="Additional information"]');
+    expect(details?.textContent).toContain('Worker checks');
+    expect(details?.textContent).toContain('Verified the worker result.');
+    await click(Array.from(r.container.querySelectorAll('.reply-card button')).find((b) => b.textContent === 'Additional information'));
+    expect(select).toHaveBeenCalledExactlyOnceWith(t, 'result');
+    r.unmount();
+  });
+
+  it('opens Result from the reply even when another turn tab is selected', async () => {
+    const sessionId = 'details';
+    const turnId = 't_details';
+    const exchange = 'x_details';
+    const text = [
+      'The test passed.',
+      '```agentbus-details',
+      '[{"kind":"validation","title":"Test receipt","content":"Validated the recorded result."}]',
+      '```',
+    ].join('\n');
+    const { source } = liveReplay([
+      ev({ seq: 1, session: sessionId, turn: 't_plain', kind: 'turn.started', agent: 'claude', text: 'Is the build ready?' }),
+      ev({ seq: 2, session: sessionId, turn: 't_plain', exchange: 'x_plain', kind: 'model.requested', model: 'claude' }),
+      ev({ seq: 3, session: sessionId, turn: 't_plain', exchange: 'x_plain', kind: 'model.responded', status: 200, text: 'The build is ready.' }),
+      ev({ seq: 4, session: sessionId, turn: 't_plain', kind: 'turn.completed', outcome: 'end_turn' }),
+      ev({ seq: 5, session: sessionId, turn: turnId, kind: 'turn.started', agent: 'claude', text: 'Run the check.' }),
+      ev({ seq: 6, session: sessionId, turn: turnId, exchange, kind: 'model.requested', model: 'claude' }),
+      ev({ seq: 7, session: sessionId, turn: turnId, exchange, kind: 'model.responded', status: 200, text }),
+      ev({ seq: 8, session: sessionId, turn: turnId, kind: 'turn.completed', outcome: 'end_turn' }),
+    ]);
+    const r = await render(<App dataSource={source} />);
+    const replies = () => r.container.querySelectorAll('#convo .tb .m-agent');
+    await until(() => replies().length === 2, 'the recorded replies');
+    const [plain, detailed] = Array.from(replies());
+    expect(plain.textContent).toBe('The build is ready.');
+    expect(plain.querySelector('button')).toBeNull();
+    expect(detailed.querySelector('p')?.textContent).toBe('The test passed.');
+    await click(plain.closest('.tb'));
+    const tabs = () => Array.from(r.container.querySelectorAll('#d-tabs .tab'));
+    await until(() => tabs().some((tab) => tab.textContent === 'Events'), 'the turn tabs');
+    await click(tabs().find((tab) => tab.textContent === 'Events'));
+    expect(r.container.querySelector('#d-tabs .on')?.textContent).toBe('Events');
+    expect(detailed.textContent).not.toContain('Test receipt');
+    await click(Array.from(detailed.querySelectorAll('button')).find((b) => b.textContent === 'Additional information'));
+    expect(r.container.querySelector('#d-tabs .on')?.textContent).toBe('Result');
+    expect(r.container.querySelector('#d-body')?.textContent).toContain('The test passed.');
+    expect(r.container.querySelector('#d-body .response-details')?.textContent).toContain('Validated the recorded result.');
+    r.unmount();
   });
 
   it('marks a result that is only a preview, and not a whole one', async () => {

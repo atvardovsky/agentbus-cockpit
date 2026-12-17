@@ -158,7 +158,8 @@ describe('ConvoColumn', () => {
     };
     const r = await render(<Harness />);
     const answer = r.container.querySelector('.tb .m-agent');
-    expect(answer?.textContent).toBe('The fix is ready.');
+    expect(answer?.querySelector('p')?.textContent).toBe('The fix is ready.');
+    expect(answer?.querySelector('button')?.textContent).toBe('Additional information');
     expect(r.container.textContent).not.toContain('Focused tests passed.');
     await click(r.container.querySelector('.tb'));
     const details = r.container.querySelector('#d-body [aria-label="Additional information"]');

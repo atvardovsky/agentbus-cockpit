@@ -14,6 +14,7 @@ import { usePage } from './page';
 import { Loading } from './components/Notice';
 import { NextStep as NextStepHint } from './components/NextStep';
 import { nextStep } from './data/nextStep';
+import { turnNotReady } from './data/turnNotReady';
 import { PRODUCT, SESSION, Sessions, SESSIONS } from './words';
 import { useColumns } from './columns';
 import { BackButton } from './components/BackButton';
@@ -23,7 +24,7 @@ import { useHiddenTurnWatch } from './data/useHiddenTurnWatch';
 import { KeysApi } from './components/OpenRouterKey';
 import { SignInDot, signInOf } from './components/SignInDot';
 import { cleanPath, NewSessionDialog } from './components/NewSessionDialog';
-import { ApplyPanel, MERGE_REQUEST, REVIEW_REQUEST, refusedTooBig } from './components/Changes';
+import { ApplyPanel, MERGE_REQUEST, refusedTooBig, reviewRequest } from './components/Changes';
 import { RightPanel, usePanelTabs } from './components/RightPanel';
 import { recordFileName, saveRecord } from './data/exportRecord';
 import { SessionsColumn } from './components/SessionsColumn';
@@ -164,9 +165,12 @@ const TURN_LIST_KINDS = new Set([
   'run.ended',
 ]);
 
-// Kinds that change what applying a conversation would write: a turn ended,
-// its changes recorded, or an apply done. On these the preview is read again.
-const PREVIEW_KINDS = new Set(['turn.completed', 'turn.changed', 'turn.applied', 'workspace.applied', 'workspace.discarded']);
+// Kinds that change what applying a conversation would write: a turn's job
+// ended, its changes recorded, or an apply done. On these the preview is read
+// again. turn.ended, never turn.completed: turn.completed is the model's end of
+// reply, sent live and often many times per turn, before control holds the
+// turn's changes, so a read then finds nothing yet.
+const PREVIEW_KINDS = new Set(['turn.ended', 'turn.changed', 'turn.applied', 'workspace.applied', 'workspace.discarded']);
 // A workspace action's end, matched by the workspace it names: these events
 // carry no session.
 const WORKSPACE_KINDS = new Set(['workspace.applied', 'workspace.discarded', 'workspace.updated', 'workspace.closed', 'workspace.failed']);
@@ -177,6 +181,7 @@ const WORKSPACE_KINDS = new Set(['workspace.applied', 'workspace.discarded', 'wo
 // a discard moved them. On these the shown turn's fetching tabs read again.
 const TURN_DATA_KINDS = new Set([
   'turn.completed',
+  'turn.ended',
   'turn.changed',
   'turn.applied',
   'workspace.applied',
@@ -346,8 +351,9 @@ export const App: React.FC<AppProps> = ({ dataSource: propDataSource, sourceLabe
     selectEvent(eventId);
   };
   // The one click in the chat that opens the panel: a turn.
-  const clickTurn = (turn: Turn) => {
+  const clickTurn = (turn: Turn, tab?: 'result') => {
     selectTurnLevel(turn);
+    if (tab) panelTabs.setTurnTab(tab);
     setApplyOpen(false);
     columns.forward('turn');
   };
@@ -808,6 +814,8 @@ export const App: React.FC<AppProps> = ({ dataSource: propDataSource, sourceLabe
         // an apply would write: the bar above the message box reads it again.
         if (s && event.session === s.session.id && PREVIEW_KINDS.has(event.kind)) {
           readPreviewRef.current(s.session.id);
+          // The apply panel holds Apply while the turn finishes; its end frees it.
+          if (event.kind === 'turn.ended') setTurnEnds((n) => n + 1);
         } else if (
           // A discard, update (or Merge), close or failed action of the
           // workspace on screen ended: its job has no session, so it is matched
@@ -1004,6 +1012,9 @@ export const App: React.FC<AppProps> = ({ dataSource: propDataSource, sourceLabe
   // after it. A reply for a session no longer on screen is dropped.
   const [preview, setPreview] = useState<{ session: string; p: ApplyPreview | null; error: string | null } | null>(null);
   const previewReads = useRef(new Map<string, { again: boolean; fresh: boolean }>());
+  // Counts the shown session's turn.ended events: an apply refused because the
+  // turn was not ready comes back on the next one.
+  const [turnEnds, setTurnEnds] = useState(0);
   // Turns a Discard dropped, learned live from workspace.discarded events (and
   // from a discard this cockpit made). The conversation marks them "Discarded".
   // A turn the record already marks (turn.discarded) is folded in at render.
@@ -1045,7 +1056,13 @@ export const App: React.FC<AppProps> = ({ dataSource: propDataSource, sourceLabe
       dataSource.getWorkspaceChanges(workspace, fresh).then(
         (p) => done(() => ({ session: sessionId, p, error: null })),
         (err) =>
-          done((cur) => ({ session: sessionId, p: cur?.session === sessionId ? cur.p : null, error: (err as Error).message }))
+          done((cur) => ({
+            session: sessionId,
+            p: cur?.session === sessionId ? cur.p : null,
+            // The turn is not ready: its changes are still coming. No error;
+            // what was shown stays, and the turn's turn.ended reads again.
+            error: turnNotReady(err) ? null : (err as Error).message,
+          }))
       );
     },
     [dataSource]
@@ -1731,12 +1748,15 @@ export const App: React.FC<AppProps> = ({ dataSource: propDataSource, sourceLabe
     (a, b) => Number(a.harness === authorHarness) - Number(b.harness === authorHarness)
   );
   const defaultReviewer = reviewOptions.find((a) => a.harness !== authorHarness)?.id ?? reviewOptions[0]?.id ?? '';
-  // Fills the message box with a plain review request for everything not yet
-  // applied (the set Apply writes, across turns), and switches the picker beside
-  // Send to the reviewer. The person presses Send; nothing is sent here.
+  // Fills the message box with a review request for everything not yet
+  // applied (the set Apply writes, across turns). The message runs on the
+  // session's agent, so a reviewer that is another agent is named in it for
+  // the session's agent to ask (#55). The person presses Send; nothing is
+  // sent here.
   const reviewTurn = (agentId: string) => {
     if (!previewSession) return;
-    setPrefill({ session: previewSession, text: REVIEW_REQUEST, agent: agentId });
+    const reviewer = savedAgents?.find((a) => a.id === agentId);
+    setPrefill({ session: previewSession, text: reviewRequest(reviewer, author.id) });
   };
   // Fills the message box with the goal-only merge request (Merge put both
   // sides in the files; the agent finds them), and switches the picker beside
@@ -2151,6 +2171,7 @@ export const App: React.FC<AppProps> = ({ dataSource: propDataSource, sourceLabe
               ? (event: string) => dataSource.getWorkspaceOutcome!(sessionView.workspace!, event)
               : undefined
           }
+          turnEnds={turnEnds}
           onApplyEnded={() => readPreview(previewSession, true)}
           onRefresh={dataSource.getWorkspaceChanges ? () => readPreview(previewSession, true) : undefined}
           onClose={closePanel}

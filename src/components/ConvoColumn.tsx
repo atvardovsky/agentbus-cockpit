@@ -4,7 +4,7 @@ import { harnessName, neverStarted, turnNotes } from '../data/turns';
 import { CockpitEvent, Level, modeOf, QueuedTurn, SavedAgent, SessionDetail, SessionEventsOptions, ShellRun, Started, Turn, TurnOrigin, WorkspaceMode } from '../types';
 import { useNow } from '../utils/useNow';
 import { Markdown } from './Markdown';
-import { formatCost, formatTokens, stateLabel, turnStateClass } from '../utils/format';
+import { clip, formatCost, formatTokens, stateLabel, turnStateClass } from '../utils/format';
 import { Cost } from './Cost';
 import { folderLabel, sessionFolderRef, useFolders } from '../data/folders';
 import { LiveLine } from './LiveLine';
@@ -35,7 +35,7 @@ import { breadcrumb, CrumbSession, shownAskers } from '../data/breadcrumb';
 interface ConvoColumnProps {
   session: SessionDetail;
   selectedTurn: Turn | null;
-  onSelectTurn: (turn: Turn) => void;
+  onSelectTurn: (turn: Turn, tab?: 'result') => void;
   // The selected level. While the panel is open on a turn or one of its
   // calls, that turn carries the mark; at the session level, and while the
   // panel is closed, nothing here does.
@@ -284,6 +284,17 @@ const OriginLine: React.FC<{ turn: Turn; agents?: SavedAgent[]; onOpenSession?: 
   );
 };
 
+function DetailsButton({ open }: { open: () => void }) {
+  return (
+    <Button kind="quiet" small onClick={(event) => {
+      event.stopPropagation();
+      open();
+    }}>
+      Additional information
+    </Button>
+  );
+}
+
 // A delivered answer as a reply card, never as the person's message: from
 // which agent, which ask it answers, the asked turn's state, the result, and a link to
 // the thread that answered. The card leaves out the prose AgentBus wraps the
@@ -293,10 +304,12 @@ const ReplyCard: React.FC<{
   agents?: SavedAgent[];
   files: { session: string; folder?: string };
   ask?: string;
+  openDetails: () => void;
   onOpenSession?: (id: string) => void;
-}> = ({ turn, agents, files, ask, onOpenSession }) => {
+}> = ({ turn, agents, files, ask, openDetails, onOpenSession }) => {
   const o = turn.origin!;
   const r = deliveredResult(turn.prompt);
+  const parts = r.reply && !turn.promptTruncated ? responseParts(r.reply) : undefined;
   // The result names the asked turn's state ("finished", "failed (refused)"):
   // its first word reads in A2A's names, whichever the service wrote.
   const first = r.state?.split(/[\s(]/)[0] ?? '';
@@ -323,9 +336,10 @@ const ReplyCard: React.FC<{
           m-agent, and the delivered result is the turn's message. */}
       {r.reply && (
         <div className="reply-body md-reply">
-          <Markdown text={turn.promptTruncated ? r.reply : responseParts(r.reply).answer} files={files} />
+          <Markdown text={parts?.answer ?? r.reply} files={files} />
         </div>
       )}
+      {!!parts?.details.length && <DetailsButton open={openDetails} />}
       {/* Only a preview of the result is loaded yet: say so, as a cut
           prompt does, until the whole one arrives. */}
       {turn.promptTruncated && <div className="reply-more">…</div>}
@@ -424,7 +438,7 @@ const ASKED_TITLE_MAX = 48;
 // A title cut to ASKED_TITLE_MAX at a word's end, with an ellipsis.
 export function shortTitle(t: string): string {
   if (t.length <= ASKED_TITLE_MAX) return t;
-  const cut = t.slice(0, ASKED_TITLE_MAX - 1);
+  const cut = clip(t, ASKED_TITLE_MAX - 1);
   const space = cut.lastIndexOf(' ');
   return `${(space > ASKED_TITLE_MAX / 2 ? cut.slice(0, space) : cut).trimEnd()}…`;
 }
@@ -529,7 +543,7 @@ interface TurnBlockProps {
   // The person asked to stop it, and a Discard dropped its changes.
   stopping: boolean;
   discarded: boolean;
-  onSelect: (turn: Turn) => void;
+  onSelect: (turn: Turn, tab?: 'result') => void;
   onOpenSession?: (sessionId: string) => void;
   onStopAsked?: (turn: string) => Promise<'stopping' | 'not-running'>;
   // Given only to the running turn the person can stop: its Stop, at the
@@ -587,6 +601,8 @@ const TurnBlock = React.memo(function TurnBlock({
   const replyRecorded = lastAnswer === answer || (answers === detail?.answers && lastAnswer === detail.agentResponse);
   const showingLastAnswer = !showLive && answer && (!turnAtWork(turn.state) || replyRecorded);
   const earlierAnswers = showingLastAnswer ? answers.slice(0, -1) : answers;
+  const answerParts = answer && !showLive && !answerCut ? responseParts(answer) : undefined;
+  const openDetails = () => onSelect(turn, 'result');
   // The turn header's facts: the agent that ran the turn, the model
   // that made it (once, see turnHeadFacts), then its calls. A line
   // breaks between facts and between the parts of the agent's name,
@@ -663,7 +679,7 @@ const TurnBlock = React.memo(function TurnBlock({
           )}
         </div>
         {isReplyCard(turn) ? (
-          <ReplyCard turn={turn} agents={agents} files={files} ask={replyAsk} onOpenSession={onOpenSession} />
+          <ReplyCard turn={turn} agents={agents} files={files} ask={replyAsk} openDetails={openDetails} onOpenSession={onOpenSession} />
         ) : (
           <>
             <OriginLine turn={turn} agents={agents} onOpenSession={onOpenSession} />
@@ -690,20 +706,24 @@ const TurnBlock = React.memo(function TurnBlock({
           </div>
         ))}
 
-        {earlierAnswers.map((a, i) => (
-          <React.Fragment key={i}>
-            <div className="m-agent md-reply earlier">
-              <Markdown text={responseParts(a.text).answer} files={files} />
-            </div>
-            <div className="tb-foot">
-              <span className="tb-stat">
-                <time dateTime={a.time} title={new Date(a.time).toLocaleString()}>
-                  {formatWhen(a.time)}
-                </time>
-              </span>
-            </div>
-          </React.Fragment>
-        ))}
+        {earlierAnswers.map((a, i) => {
+          const parts = responseParts(a.text);
+          return (
+            <React.Fragment key={i}>
+              <div className="m-agent md-reply earlier">
+                <Markdown text={parts.answer} files={files} />
+                {!!parts.details.length && <DetailsButton open={openDetails} />}
+              </div>
+              <div className="tb-foot">
+                <span className="tb-stat">
+                  <time dateTime={a.time} title={new Date(a.time).toLocaleString()}>
+                    {formatWhen(a.time)}
+                  </time>
+                </span>
+              </div>
+            </React.Fragment>
+          );
+        })}
 
         {showLive && (
           <div className="m-live">
@@ -722,8 +742,8 @@ const TurnBlock = React.memo(function TurnBlock({
 
         {answer && !showLive && (
           <div className={`m-agent md-reply${detail ? '' : ' preview'}`}>
-            {/* Supporting information is visible in the selected turn's Result. */}
-            <Markdown text={answerCut ? answer : responseParts(answer).answer} cut={answerCut} files={files} />
+            <Markdown text={answerParts?.answer ?? answer} cut={answerCut} files={files} />
+            {!!answerParts?.details.length && <DetailsButton open={openDetails} />}
           </div>
         )}
 
@@ -927,7 +947,10 @@ export const ConvoColumn: React.FC<ConvoColumnProps> = ({
   // them again. One the caller does not give stays absent.
   const latest = useRef({ onSelectTurn, onOpenSession, onStopAsked });
   latest.current = { onSelectTurn, onOpenSession, onStopAsked };
-  const selectTurn = useCallback((t: Turn) => latest.current.onSelectTurn(t), []);
+  const selectTurn = useCallback((turn: Turn, tab?: 'result') => {
+    if (tab) latest.current.onSelectTurn(turn, tab);
+    else latest.current.onSelectTurn(turn);
+  }, []);
   const openSessionOf = useCallback((id: string) => latest.current.onOpenSession?.(id), []);
   const stopAsked = useCallback(
     (id: string) => (latest.current.onStopAsked ? latest.current.onStopAsked(id) : Promise.resolve('not-running' as const)),

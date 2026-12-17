@@ -215,7 +215,8 @@ export const FolderBrowser: React.FC<FolderBrowserProps> = ({ start, listFolder,
                     setMakeError(null);
                   }}
                   onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
+                    // Enter that confirms an IME candidate (Safari reports it as keyCode 229) is the input method's.
+                    if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.nativeEvent.keyCode !== 229) {
                       e.preventDefault();
                       void make();
                     } else if (e.key === 'Escape') {
