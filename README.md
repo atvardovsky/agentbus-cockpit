@@ -86,7 +86,8 @@ button for it, so people using the cockpit never land there.
   test". The answer comes back as the next turn.
 - **Click a turn** to see its result, prompt, events, every model call with its cost, and its tools.
 - **Media previews** are under a turn's **Changes**. Open an image, audio, or video file kept
-  from that turn's recorded copy.
+  from that turn's recorded copy. Previews require an AgentBus server with the
+  `GET /api/v0/turns/{id}/artifact` endpoint.
 
 ## Runners and Settings
 

@@ -10,6 +10,7 @@
 import { SessionSummary } from '../types';
 import { ApiTurn } from './jobs';
 import { sessionAgent } from './sessionAgent';
+import { clip } from '../utils/format';
 import { stateWord, turnAtWork, turnState, TurnState } from './turnState';
 
 // The harness of the no-model agent that runs a command (run_command).
@@ -230,8 +231,10 @@ export interface NodeTitle {
 // How long what it was asked may run after the name, in characters.
 export const WHAT_MAX = 48;
 
-// An API path (with its method), or a turn, session or workspace id.
-const ID_OR_PATH = /(?:\b(?:GET|POST|PUT|PATCH|DELETE)\s+)?\/api\/\S*|\b(?:t|s|ws|cmd)_[0-9a-z]{6,}\b/i;
+// A path of the AgentBus API (with its method), or a turn, session or workspace
+// id, whose part after the prefix is hex. A path or a name of the project the
+// session works on ("/api/users", "s_customer") is what it was asked, so it stays.
+const ID_OR_PATH = /(?:\b(?:GET|POST|PUT|PATCH|DELETE)\s+)?(?:https?:\/\/[^\s/]+|(?<![\w.-]))\/api\/v0(?![\w-]|\.\w)\S*|\b(?:t|s|ws|cmd)_[0-9a-f]{8,}\b/i;
 // The words that lead up to an id or a path, dropped with it.
 const LEAD_IN = /[\s:,(]*\b(?:in|at|see|of|from|the|turn|session|workspace|read|by)\s*$/i;
 
@@ -269,7 +272,7 @@ export function askedText(t: string): string {
 // Cut at a word, with an ellipsis, when longer than max.
 export function cutShort(t: string, max: number): string {
   if (t.length <= max) return t;
-  const cut = t.slice(0, max - 1);
+  const cut = clip(t, max - 1);
   const space = cut.lastIndexOf(' ');
   return `${(space > max / 2 ? cut.slice(0, space) : cut).trimEnd()}…`;
 }

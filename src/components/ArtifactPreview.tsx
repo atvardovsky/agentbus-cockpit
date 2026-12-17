@@ -25,7 +25,7 @@ export function ArtifactPreview({ path, load }: { path: string; load: ArtifactLo
       <Button kind="quiet" small onClick={() => setShown(!shown)} aria-expanded={shown}>
         {shown ? 'Hide preview' : 'Preview media'}
       </Button>
-      {shown && <ArtifactContent path={path} mime={mime} load={load} />}
+      {shown && <ArtifactContent key={path} path={path} mime={mime} load={load} />}
     </div>
   );
 }
@@ -52,7 +52,8 @@ function ArtifactContent({ path, mime, load }: { path: string; mime: string; loa
 
   if (!result) return <Loading />;
   if ('error' in result) return <Notice kind="error">{result.error}</Notice>;
-  if (mime.startsWith('image/')) return <img src={result.url} alt={path} />;
-  if (mime.startsWith('audio/')) return <audio controls src={result.url} aria-label={path} />;
-  return <video controls playsInline src={result.url} aria-label={path} />;
+  const decodeFailed = () => setResult({ error: 'This browser could not preview this file.' });
+  if (mime.startsWith('image/')) return <img src={result.url} onError={decodeFailed} alt={path} />;
+  if (mime.startsWith('audio/')) return <audio controls src={result.url} onError={decodeFailed} aria-label={path} />;
+  return <video controls playsInline src={result.url} onError={decodeFailed} aria-label={path} />;
 }

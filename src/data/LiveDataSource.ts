@@ -53,14 +53,15 @@ import { COMMAND_KINDS, shellRun } from './shell';
 import { ApiTurn } from './jobs';
 import { extractCleanPrompt, turnDetail, turnOrigin } from './turns';
 import { stateWordOf, turnOver, turnState, withTurnState } from './turnState';
+import { statusError } from './turnNotReady';
 
 export interface LiveDataSourceConfig {
   baseUrl?: string; // defaults to http://127.0.0.1:8787
   token?: string;
   retryBaseMs?: number; // first reconnect wait, doubled each failure; default 1000
   retryMaxMs?: number; // longest reconnect wait; default 30000
-  // How long an open stream may stay silent before it counts as gone and is
-  // opened again. The service sends a ping every 15 seconds; default 45000.
+  // How long to wait for stream headers or for the next bytes of an open
+  // stream. The service sends a ping every 15 seconds; default 45000.
   idleMs?: number;
   // A typed folder's check (POST /api/v0/workspaces answered 202): how often
   // the same POST is sent again, and how long before the cockpit gives up.
@@ -1018,6 +1019,7 @@ export class LiveDataSource implements DataSource {
   // GET /api/v0/workspaces/<id>/changes: the apply preview, on the session's
   // workspace. The runner answers within 30 s. A machine that is offline or
   // does not answer is said plainly; other refusals are in the API's words.
+  // 409 while the workspace's turn job has not ended (the turn is not ready).
   async getWorkspaceChanges(workspace: string, fresh?: boolean): Promise<ApplyPreview> {
     const path = `${this.baseUrl}/api/v0/workspaces/${encodeURIComponent(workspace)}/changes`;
     const q = new URLSearchParams({ limit: '1000' });
@@ -1026,7 +1028,8 @@ export class LiveDataSource implements DataSource {
     if (!res.ok) {
       if (res.status === 503) throw new Error('The machine with this folder is offline.');
       if (res.status === 504) throw new Error('The machine with this folder did not answer in 30 seconds.');
-      throw new Error(await apiError(res));
+      // A 409 keeps its status: the turn may not have ended yet (turnNotReady).
+      throw statusError(await apiError(res), res.status);
     }
     const preview: ApplyPreview = await res.json();
     // Page the rest of the stored preview's files, pinned to its event so every
@@ -1059,7 +1062,8 @@ export class LiveDataSource implements DataSource {
   // POST /api/v0/workspaces/<id>/apply: writes the workspace's unapplied
   // changes to the person's folder, up to `turn` when given. 202 queued with
   // the event to follow on the outcome route, which says applied, refused (each
-  // file and why) or failed. Any other status is an error in the API's words.
+  // file and why) or failed. Any other status is an error in the API's words;
+  // 409 while the workspace's turn job has not ended (the turn is not ready).
   async applyWorkspace(workspace: string, turn?: string): Promise<ApplyState> {
     const res = await fetch(`${this.baseUrl}/api/v0/workspaces/${encodeURIComponent(workspace)}/apply`, {
       method: 'POST',
@@ -1067,7 +1071,8 @@ export class LiveDataSource implements DataSource {
       body: JSON.stringify(turn ? { turn } : {}),
     });
     if (res.ok) return res.json();
-    throw new Error(await apiError(res));
+    // A 409 keeps its status: the turn may not have ended yet (turnNotReady).
+    throw statusError(await apiError(res), res.status);
   }
 
   // GET /api/v0/workspaces/<id>/outcome?event=<id>: how one action stands,
@@ -1270,11 +1275,14 @@ export class LiveDataSource implements DataSource {
 
     const wait = (ms: number) =>
       new Promise<void>((resolve) => {
-        const t = setTimeout(resolve, ms);
-        signal.addEventListener('abort', () => {
+        if (signal.aborted) return resolve();
+        const finish = () => {
           clearTimeout(t);
+          signal.removeEventListener('abort', finish);
           resolve();
-        });
+        };
+        const t = setTimeout(finish, ms);
+        signal.addEventListener('abort', finish);
       });
 
     const run = async () => {
@@ -1296,33 +1304,6 @@ export class LiveDataSource implements DataSource {
           const conn = new AbortController();
           const stopConn = () => conn.abort();
           signal.addEventListener('abort', stopConn);
-          let res: Response;
-          try {
-            res = await fetch(`${this.baseUrl}/api/v0/events?${params}`, {
-              headers: this.headers('text/event-stream'),
-              signal: conn.signal,
-            });
-          } catch (err) {
-            signal.removeEventListener('abort', stopConn);
-            throw err;
-          }
-          if (res.status === 409) {
-            signal.removeEventListener('abort', stopConn);
-            cursor = null; // the next snapshot is handed over with onSnapshot
-            // Start over at once; a second 409 in a row waits like a failure.
-            resets++;
-            if (resets === 1) continue;
-            throw new Error('store changed again');
-          }
-          if (!res.ok || !res.body) {
-            signal.removeEventListener('abort', stopConn);
-            throw new Error(`Event stream failed: ${res.status}`);
-          }
-          onState?.(true);
-          const c: { store: string; after: number } = cursor;
-          // A stream that sends nothing, not even its ping, for idleMs is a
-          // connection that is gone without closing (the service restarted
-          // behind a proxy, the laptop slept): close it and reconnect.
           let idle: ReturnType<typeof setTimeout> | null = null;
           let silent = false;
           const heard = () => {
@@ -1332,8 +1313,25 @@ export class LiveDataSource implements DataSource {
               conn.abort();
             }, this.idleMs);
           };
+          // A proxy can stall before fetch returns headers. Give the body
+          // a fresh idle interval once the headers arrive.
           heard();
           try {
+            const res = await fetch(`${this.baseUrl}/api/v0/events?${params}`, {
+              headers: this.headers('text/event-stream'),
+              signal: conn.signal,
+            });
+            if (res.status === 409) {
+              cursor = null; // the next snapshot is handed over with onSnapshot
+              // Start over at once; a second 409 in a row waits like a failure.
+              resets++;
+              if (resets === 1) continue;
+              throw new Error('store changed again');
+            }
+            if (!res.ok || !res.body) throw new Error(`Event stream failed: ${res.status}`);
+            heard();
+            onState?.(true);
+            const c: { store: string; after: number } = cursor;
             await readStream(
               res.body,
               (e) => {
