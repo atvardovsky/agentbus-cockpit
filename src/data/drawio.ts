@@ -84,7 +84,7 @@ function readPage(name: string, model: Element): DiagramPage {
   const cells = Array.from(root.querySelectorAll('mxCell'));
   if (cells.length > maxCells) throw new Error('This diagram has too many shapes to preview.');
   const nodes = new Map<string, DiagramNode>();
-  const parents = new Map<string, string>();
+  const placements = new Map<string, { parent: string; offset?: Point }>();
   for (const cell of cells) {
     if (cell.getAttribute('vertex') !== '1') continue;
     const geometry = child(cell, 'mxGeometry');
@@ -93,15 +93,25 @@ function readPage(name: string, model: Element): DiagramPage {
     const node = { id, ...point(geometry), width: Math.max(0, number(geometry, 'width')),
       height: Math.max(0, number(geometry, 'height')), label: labelOf(cell), style: styleOf(cell) };
     nodes.set(id, node);
-    parents.set(id, cell.getAttribute('parent') ?? '');
+    const relative = geometry.getAttribute('relative') === '1';
+    const offset = geometry.querySelector('mxPoint[as="offset"]');
+    placements.set(id, {
+      parent: cell.getAttribute('parent') ?? '',
+      offset: relative ? (offset ? point(offset) : { x: 0, y: 0 }) : undefined,
+    });
   }
   const positioned = new Set<string>();
   function position(node: DiagramNode, depth: number) {
     if (positioned.has(node.id) || depth >= 64) return;
     positioned.add(node.id);
-    const parent = nodes.get(parents.get(node.id) ?? '');
+    const placement = placements.get(node.id);
+    const parent = nodes.get(placement?.parent ?? '');
     if (parent && parent !== node) {
       position(parent, depth + 1);
+      if (placement?.offset) {
+        node.x = node.x * parent.width + placement.offset.x;
+        node.y = node.y * parent.height + placement.offset.y;
+      }
       node.x += parent.x;
       node.y += parent.y;
     }

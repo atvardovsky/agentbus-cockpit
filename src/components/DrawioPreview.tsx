@@ -1,10 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
-import { DiagramPage, Point, readDrawio } from '../data/drawio';
+import { DiagramNode, DiagramPage, Point, readDrawio } from '../data/drawio';
 import { Button, Select } from './Controls';
 import { Loading, Notice } from './Notice';
 
 const padding = 22;
 const colour = (input: string | undefined, fallback: string) => input && /^#[0-9a-f]{3,8}$/i.test(input) ? input : fallback;
+
+const labelSize = (node: DiagramNode) => Math.min(36, Math.max(8, Number(node.style.get('fontSize')) || 12));
+const labelRows = (node: DiagramNode) => Math.max(1, Math.floor(node.height / labelSize(node)));
+const hasOverflow = (node: DiagramNode, lines: string[]) =>
+  !!node.width && !!node.height && !node.style.has('group') && lines.length > labelRows(node);
 
 function paint(canvas: HTMLCanvasElement, page: DiagramPage, zoom: number) {
   const points: Point[] = [
@@ -84,10 +89,12 @@ function paint(canvas: HTMLCanvasElement, page: DiagramPage, zoom: number) {
       ctx.strokeStyle = colour(stroke, '#64748b');
       ctx.stroke();
     }
-    const fontSize = Math.min(36, Math.max(8, Number(style.get('fontSize')) || 12));
+    const fontSize = labelSize(node);
     ctx.font = `${fontSize}px sans-serif`;
     ctx.fillStyle = colour(style.get('fontColor'), '#0f172a');
-    const lines = node.label.split('\n').slice(0, Math.max(1, Math.floor(h / fontSize)));
+    const label = node.label.split('\n');
+    const lines = label.slice(0, labelRows(node));
+    if (hasOverflow(node, label)) lines[lines.length - 1] += '…';
     lines.forEach((line, i) =>
       ctx.fillText(line, x + w / 2, y + h / 2 + (i - (lines.length - 1) / 2) * fontSize, Math.max(1, w - 8)),
     );
@@ -114,6 +121,9 @@ export function DrawioPreview({ file }: { file: Blob }) {
   }, [page, zoom]);
   if (error) return <Notice kind="error">{error}</Notice>;
   if (!page || !pages) return <Loading />;
+  const overflow = page.nodes
+    .map((node) => ({ node, lines: node.label.split('\n') }))
+    .filter(({ node, lines }) => hasOverflow(node, lines));
   return (
     <>
       <div className="artifact-diagram-controls">
@@ -127,6 +137,14 @@ export function DrawioPreview({ file }: { file: Blob }) {
       <div className="artifact-diagram">
         <canvas key={index} ref={canvas} role="img" aria-label={page.name} />
       </div>
+      {overflow.length > 0 && (
+        <details className="artifact-diagram-labels" key={index}>
+          <summary>Show full labels for {overflow.length} {overflow.length === 1 ? 'shape' : 'shapes'}</summary>
+          <ul>
+            {overflow.map(({ node }) => <li key={node.id}>{node.label}</li>)}
+          </ul>
+        </details>
+      )}
     </>
   );
 }

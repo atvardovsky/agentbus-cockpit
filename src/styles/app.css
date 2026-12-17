@@ -1115,6 +1115,8 @@ input.invalid, textarea.invalid { border-color: var(--bad); }
 .artifact-preview img, .artifact-preview video, .artifact-preview audio { display: block; max-width: 100%; }
 .artifact-diagram { overflow: auto; max-height: 65vh; margin-top: .5rem; }
 .artifact-diagram canvas { display: block; background: white; }
+.artifact-diagram-labels { margin-top: .5rem; }
+.artifact-diagram-labels li { white-space: pre-wrap; overflow-wrap: anywhere; }
 .artifact-diagram-controls { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
 /* The first screen while the cockpit reads its data. */
 #app.app-loading { align-items: center; justify-content: center; }
